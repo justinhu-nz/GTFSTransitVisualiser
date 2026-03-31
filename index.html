@@ -1,0 +1,1940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GTFS Transit Animation Generator</title>
+<style>
+:root {
+  --bg: #0d0d1a;
+  --surface: #1a1a2e;
+  --surface2: #252540;
+  --text: #e0e0e0;
+  --text-dim: #8888aa;
+  --accent: #00CED1;
+  --accent2: #4169E1;
+  --red: #FF4444;
+  --border: #333355;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  max-width: 1280px;
+  width: 100%;
+}
+.controls label {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.controls select, .controls input[type="number"] {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.controls input[type="number"] { width: 60px; }
+button {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.15s;
+}
+button:hover { background: var(--border); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+button.primary:hover { background: #00b5b8; }
+button.primary:disabled { background: var(--surface2); color: var(--text-dim); border-color: var(--border); }
+.file-drop {
+  width: 100%;
+  max-width: 1280px;
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  padding: 32px;
+  text-align: center;
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.file-drop:hover, .file-drop.drag-over { border-color: var(--accent); }
+.file-drop input { display: none; }
+.file-drop p { color: var(--text-dim); font-size: 14px; }
+.file-drop .hint { font-size: 12px; margin-top: 6px; }
+#canvas-container {
+  position: relative;
+  margin-bottom: 12px;
+  background: var(--surface);
+  border-radius: 4px;
+  overflow: hidden;
+}
+canvas { display: block; }
+.progress-container {
+  width: 100%;
+  max-width: 1280px;
+  margin-bottom: 12px;
+}
+.progress-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--surface2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  width: 0%;
+  transition: width 0.15s;
+  border-radius: 3px;
+}
+.progress-text {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+.playback-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 1280px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.timeline {
+  flex: 1;
+  height: 8px;
+  background: var(--surface2);
+  border-radius: 4px;
+  cursor: pointer;
+  position: relative;
+}
+.timeline-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  width: 0%;
+  pointer-events: none;
+}
+.stats {
+  font-size: 13px;
+  color: var(--text-dim);
+  max-width: 1280px;
+  width: 100%;
+  display: flex;
+  gap: 20px;
+}
+.export-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 1280px;
+  width: 100%;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.legend {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 8px;
+  max-width: 1280px;
+  width: 100%;
+}
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.hidden { display: none !important; }
+.options-panel {
+  max-width: 1280px;
+  width: 100%;
+  margin-bottom: 12px;
+}
+.options-toggle {
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.options-toggle:hover { color: var(--text); }
+.options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 16px;
+}
+.options-grid label {
+  font-size: 12px;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.options-grid input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  min-width: 80px;
+}
+.options-grid .opt-value {
+  min-width: 28px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text);
+  font-family: monospace;
+}
+.options-grid select {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+#canvas-container { cursor: grab; }
+#canvas-container.cropping { cursor: crosshair; }
+#canvas-container.panning { cursor: grabbing; }
+.view-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 1280px;
+  width: 100%;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.view-controls .hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-left: 8px;
+}
+</style>
+</head>
+<body>
+
+<h1>GTFS Transit Animation Generator</h1>
+
+<div class="file-drop" id="fileDrop">
+  <input type="file" id="fileInput" accept=".zip">
+  <p>Drop a GTFS .zip file here or click to browse</p>
+  <p class="hint">Expects a standard GTFS zip containing routes.txt, trips.txt, stop_times.txt, shapes.txt, etc.</p>
+</div>
+
+<div class="progress-container" id="progressContainer">
+  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  <div class="progress-text" id="progressText"></div>
+</div>
+
+<div class="controls" id="controlsRow">
+  <label>Date: <input type="date" id="dateInput" disabled></label>
+  <label>Service: <select id="serviceSelect" disabled><option>Load GTFS first</option></select></label>
+  <button id="loadBtn" class="primary" disabled>Process Data</button>
+  <span style="flex:1"></span>
+  <label>Resolution:
+    <select id="resSelect">
+      <option value="1280x720" selected>1280x720</option>
+      <option value="1920x1080">1920x1080</option>
+    </select>
+  </label>
+  <label>FPS: <input type="number" id="fpsInput" value="30" min="10" max="60"></label>
+  <label>Duration (s): <input type="number" id="durationInput" value="150" min="30" max="600"></label>
+</div>
+
+<div class="options-panel">
+  <div class="options-toggle" id="optionsToggle">&#9662; Visual Options</div>
+  <div class="options-grid hidden" id="optionsGrid">
+    <label>Dot Size
+      <input type="range" id="optDotSize" min="0.5" max="4" step="0.1" value="1">
+      <span class="opt-value" id="optDotSizeVal">1.0x</span>
+    </label>
+    <label>Trail Length
+      <input type="range" id="optTrailLen" min="0" max="30" step="1" value="8">
+      <span class="opt-value" id="optTrailLenVal">8</span>
+    </label>
+    <label>Trail Width
+      <input type="range" id="optTrailWidth" min="0.5" max="4" step="0.1" value="1.5">
+      <span class="opt-value" id="optTrailWidthVal">1.5</span>
+    </label>
+    <label>Trail Taper
+      <select id="optTrailTaper">
+        <option value="linear" selected>Linear (tadpole)</option>
+        <option value="none">Constant width</option>
+        <option value="exponential">Exponential</option>
+      </select>
+    </label>
+    <label>Glow Intensity
+      <input type="range" id="optGlow" min="0" max="20" step="1" value="8">
+      <span class="opt-value" id="optGlowVal">8</span>
+    </label>
+    <label>Dot Opacity
+      <input type="range" id="optOpacity" min="0.1" max="1" step="0.05" value="0.9">
+      <span class="opt-value" id="optOpacityVal">0.9</span>
+    </label>
+    <label>Route Lines
+      <input type="range" id="optRouteOpacity" min="0" max="0.3" step="0.01" value="0.07">
+      <span class="opt-value" id="optRouteOpacityVal">0.07</span>
+    </label>
+    <label>Background
+      <input type="color" id="optBgColor" value="#1a1a2e">
+    </label>
+  </div>
+</div>
+
+<div id="canvas-container">
+  <canvas id="canvas" width="1280" height="720"></canvas>
+</div>
+
+<div class="view-controls" id="viewControls">
+  <button id="cropBtn" title="Draw a rectangle to crop the view">Crop View</button>
+  <button id="resetViewBtn" title="Reset to full extent">Reset View</button>
+  <span class="hint" id="viewHint">Scroll to zoom, drag to pan, or click Crop View to select an area</span>
+</div>
+
+<div class="playback-row" id="playbackRow">
+  <button id="restartBtn" title="Restart">&#9198;</button>
+  <button id="playBtn" title="Play/Pause">&#9654;</button>
+  <div class="timeline" id="timeline">
+    <div class="timeline-fill" id="timelineFill"></div>
+  </div>
+  <span id="timeDisplay" style="font-size:13px;min-width:60px;">00:00</span>
+</div>
+
+<div class="stats" id="statsRow">
+  <span id="simTimeDisplay">Sim: --:--</span>
+  <span id="vehicleCount">Vehicles: 0</span>
+  <span id="tripCount">Trips: 0</span>
+</div>
+
+<div class="export-row" id="exportRow">
+  <button id="exportBtn" class="primary" disabled>Export Video</button>
+  <button id="cancelExportBtn" disabled>Cancel</button>
+  <span id="exportStatus" style="font-size:13px;color:var(--text-dim);"></span>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot" style="background:#00CED1"></span> Bus</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#FF4444"></span> Train</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#4169E1"></span> Ferry</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
+<script>
+'use strict';
+
+// ============================================================
+// STATE
+// ============================================================
+const STATE = {
+  IDLE: 0, LOADING: 1, PARSED: 2, PREPROCESSING: 3, READY: 4, PLAYING: 5, PAUSED: 6, EXPORTING: 7
+};
+let state = STATE.IDLE;
+
+// Raw parsed data
+let gtfsFiles = {};       // filename -> text content
+let routeMap = new Map();  // route_id -> {route_type, color}
+let calendarMap = new Map(); // service_id -> {days, label}
+let tripMap = new Map();   // trip_id -> {route_id, shape_id, service_id}
+let shapeMap = new Map();  // shape_id -> Float64Array [dist,lat,lon, ...]
+let tripSchedule = [];     // sorted array of processed trips
+
+// Projection
+let proj = { minLat: 0, maxLat: 0, minLon: 0, maxLon: 0, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, cosLat: 1 };
+let fullBounds = { minLat: 0, maxLat: 0, minLon: 0, maxLon: 0 }; // original full extent
+let viewBounds = { minLat: 0, maxLat: 0, minLon: 0, maxLon: 0 }; // current view
+
+// View interaction
+let cropMode = false;
+let cropStart = null;  // {x, y} canvas coords
+let cropRect = null;   // {x, y, w, h} canvas coords
+let panStart = null;   // {x, y, lat, lon} for panning
+let isPanning = false;
+
+// Animation
+let simStartTime = 4.5 * 3600;   // 04:30
+let simEndTime = 28 * 3600;      // 28:00 (4AM next day)
+let simTime = simStartTime;
+let playing = false;
+let animFrameId = null;
+let lastTimestamp = 0;
+let activeTrips = [];
+let nextTripIdx = 0;
+
+// Canvas
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let offscreenCanvas = null;
+let offscreenCtx = null;
+
+// Export
+let mediaRecorder = null;
+let recordedChunks = [];
+let exportCancelled = false;
+let totalExportFrames = 0;
+let currentExportFrame = 0;
+
+// DOM elements
+const fileDrop = document.getElementById('fileDrop');
+const fileInput = document.getElementById('fileInput');
+const progressFill = document.getElementById('progressFill');
+const progressText = document.getElementById('progressText');
+const serviceSelect = document.getElementById('serviceSelect');
+const loadBtn = document.getElementById('loadBtn');
+const playBtn = document.getElementById('playBtn');
+const restartBtn = document.getElementById('restartBtn');
+const timeline = document.getElementById('timeline');
+const timelineFill = document.getElementById('timelineFill');
+const timeDisplay = document.getElementById('timeDisplay');
+const simTimeDisplay = document.getElementById('simTimeDisplay');
+const vehicleCountEl = document.getElementById('vehicleCount');
+const tripCountEl = document.getElementById('tripCount');
+const exportBtn = document.getElementById('exportBtn');
+const cancelExportBtn = document.getElementById('cancelExportBtn');
+const exportStatus = document.getElementById('exportStatus');
+const resSelect = document.getElementById('resSelect');
+const fpsInput = document.getElementById('fpsInput');
+const durationInput = document.getElementById('durationInput');
+const dateInput = document.getElementById('dateInput');
+const cropBtn = document.getElementById('cropBtn');
+const resetViewBtn = document.getElementById('resetViewBtn');
+const viewHint = document.getElementById('viewHint');
+const canvasContainer = document.getElementById('canvas-container');
+
+// Visual options
+const optDotSize = document.getElementById('optDotSize');
+const optTrailLen = document.getElementById('optTrailLen');
+const optTrailWidth = document.getElementById('optTrailWidth');
+const optTrailTaper = document.getElementById('optTrailTaper');
+const optGlow = document.getElementById('optGlow');
+const optOpacity = document.getElementById('optOpacity');
+const optRouteOpacity = document.getElementById('optRouteOpacity');
+const optBgColor = document.getElementById('optBgColor');
+const optionsToggle = document.getElementById('optionsToggle');
+const optionsGrid = document.getElementById('optionsGrid');
+
+// Options toggle
+optionsToggle.addEventListener('click', () => {
+  optionsGrid.classList.toggle('hidden');
+  optionsToggle.innerHTML = optionsGrid.classList.contains('hidden') ? '&#9662; Visual Options' : '&#9652; Visual Options';
+});
+
+// Live-update value displays and re-render
+function setupOpt(slider, display, suffix = '') {
+  const update = () => {
+    display.textContent = slider.value + suffix;
+    if (state >= STATE.READY) {
+      renderOffscreenShapes();
+      activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+      renderFrame(simTime);
+    }
+  };
+  slider.addEventListener('input', update);
+}
+setupOpt(optDotSize, document.getElementById('optDotSizeVal'), 'x');
+setupOpt(optTrailLen, document.getElementById('optTrailLenVal'));
+setupOpt(optTrailWidth, document.getElementById('optTrailWidthVal'));
+setupOpt(optGlow, document.getElementById('optGlowVal'));
+setupOpt(optOpacity, document.getElementById('optOpacityVal'));
+setupOpt(optRouteOpacity, document.getElementById('optRouteOpacityVal'));
+
+optBgColor.addEventListener('input', () => {
+  if (state >= STATE.READY) {
+    renderOffscreenShapes();
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime);
+  }
+});
+
+optTrailTaper.addEventListener('change', () => {
+  if (state >= STATE.READY) {
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime);
+  }
+});
+
+// Trail history: trip_id -> [{x, y, color, size, alpha, zorder}, ...]
+let trailHistory = new Map();
+let lastSimTime = -1;  // track direction of time for trail invalidation
+
+// ============================================================
+// COLOR MAP
+// ============================================================
+const MODE_COLORS = {
+  0: '#00CED1', // tram -> teal
+  1: '#00CED1', // metro -> teal
+  2: '#FF4444', // rail -> red
+  3: '#00CED1', // bus -> teal
+  4: '#4169E1', // ferry -> blue
+  5: '#00CED1', // cable -> teal
+  6: '#00CED1', // gondola -> teal
+  7: '#00CED1', // funicular -> teal
+};
+const MODE_SIZES = { 2: 4.5, 4: 4, 3: 2.5, 0: 3, 1: 3, 5: 3, 6: 3, 7: 3 };
+const MODE_NAMES = { 0: 'tram', 1: 'metro', 2: 'train', 3: 'bus', 4: 'ferry' };
+const MODE_ZORDER = { 2: 3, 4: 2, 3: 1, 0: 1, 1: 1, 5: 1, 6: 1, 7: 1 };
+
+// ============================================================
+// FILE LOADING
+// ============================================================
+fileDrop.addEventListener('click', () => fileInput.click());
+fileDrop.addEventListener('dragover', e => { e.preventDefault(); fileDrop.classList.add('drag-over'); });
+fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('drag-over'));
+fileDrop.addEventListener('drop', e => {
+  e.preventDefault();
+  fileDrop.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+async function handleFile(file) {
+  if (!file.name.endsWith('.zip')) {
+    alert('Please select a .zip file');
+    return;
+  }
+  state = STATE.LOADING;
+  setProgress(0, 'Loading zip file...');
+
+  try {
+    const zip = await JSZip.loadAsync(file, {
+      onProgress: (e) => setProgress(e.percent * 0.3, 'Extracting zip...')
+    });
+
+    const requiredFiles = ['routes.txt', 'trips.txt', 'stop_times.txt', 'shapes.txt'];
+    const allFiles = ['agency.txt', 'routes.txt', 'calendar.txt', 'calendar_dates.txt',
+                      'trips.txt', 'stops.txt', 'shapes.txt', 'stop_times.txt', 'feed_info.txt'];
+
+    // Find files - they may be in a subdirectory
+    gtfsFiles = {};
+    for (const [path, zipEntry] of Object.entries(zip.files)) {
+      if (zipEntry.dir) continue;
+      const fname = path.split('/').pop().toLowerCase();
+      for (const af of allFiles) {
+        if (fname === af) {
+          gtfsFiles[af] = zipEntry;
+          break;
+        }
+      }
+    }
+
+    for (const rf of requiredFiles) {
+      if (!gtfsFiles[rf]) {
+        alert(`Missing required file: ${rf}`);
+        state = STATE.IDLE;
+        setProgress(0, '');
+        return;
+      }
+    }
+
+    // Extract text content
+    let i = 0;
+    for (const [name, entry] of Object.entries(gtfsFiles)) {
+      setProgress(30 + (i / Object.keys(gtfsFiles).length) * 20, `Reading ${name}...`);
+      gtfsFiles[name] = await entry.async('string');
+      i++;
+    }
+
+    setProgress(50, 'Parsing routes...');
+    await parseRoutes();
+    setProgress(55, 'Parsing calendar...');
+    await parseCalendar();
+    setProgress(60, 'Counting trips per service...');
+    await countTripsPerService();
+    setProgress(70, 'Setting up date picker...');
+    setupDatePicker();
+    populateServiceSelect();
+
+    state = STATE.PARSED;
+    loadBtn.disabled = false;
+    loadBtn.textContent = 'Process Data';
+    setProgress(100, 'GTFS loaded. Select a service day and click "Process Data".');
+    fileDrop.innerHTML = '<p style="color:var(--accent)">GTFS loaded — ' + routeMap.size + ' routes, ' + calendarMap.size + ' service patterns</p>';
+
+  } catch (err) {
+    alert('Error loading file: ' + err.message);
+    console.error(err);
+    state = STATE.IDLE;
+    setProgress(0, '');
+  }
+}
+
+// ============================================================
+// PARSING
+// ============================================================
+function parseTime(s) {
+  if (!s || s.length < 7) return -1;
+  const parts = s.split(':');
+  if (parts.length < 3) return -1;
+  return parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+}
+
+async function parseRoutes() {
+  routeMap.clear();
+  const parsed = Papa.parse(gtfsFiles['routes.txt'], { header: true, skipEmptyLines: true });
+  for (const row of parsed.data) {
+    if (!row.route_id) continue;
+    const rt = parseInt(row.route_type) || 3;
+    routeMap.set(row.route_id, {
+      route_type: rt,
+      color: MODE_COLORS[rt] || '#00CED1',
+      size: MODE_SIZES[rt] || 2.5,
+      zorder: MODE_ZORDER[rt] || 1
+    });
+  }
+}
+
+let calendarDatesMap = new Map(); // service_id -> [{date, exception_type}, ...]
+let feedStartDate = '';
+let feedEndDate = '';
+
+async function parseCalendar() {
+  calendarMap.clear();
+  calendarDatesMap.clear();
+  feedStartDate = '';
+  feedEndDate = '';
+
+  if (gtfsFiles['calendar.txt']) {
+    const parsed = Papa.parse(gtfsFiles['calendar.txt'], { header: true, skipEmptyLines: true });
+    for (const row of parsed.data) {
+      if (!row.service_id) continue;
+      const days = [];
+      if (row.monday === '1') days.push(1);
+      if (row.tuesday === '1') days.push(2);
+      if (row.wednesday === '1') days.push(3);
+      if (row.thursday === '1') days.push(4);
+      if (row.friday === '1') days.push(5);
+      if (row.saturday === '1') days.push(6);
+      if (row.sunday === '1') days.push(0);
+      const dayNames = [];
+      if (days.includes(1)) dayNames.push('Mon');
+      if (days.includes(2)) dayNames.push('Tue');
+      if (days.includes(3)) dayNames.push('Wed');
+      if (days.includes(4)) dayNames.push('Thu');
+      if (days.includes(5)) dayNames.push('Fri');
+      if (days.includes(6)) dayNames.push('Sat');
+      if (days.includes(0)) dayNames.push('Sun');
+      calendarMap.set(row.service_id, {
+        days, dayNames,
+        label: `${row.service_id} (${dayNames.join(',')})`,
+        start_date: row.start_date,
+        end_date: row.end_date
+      });
+      // Track overall feed date range
+      if (!feedStartDate || row.start_date < feedStartDate) feedStartDate = row.start_date;
+      if (!feedEndDate || row.end_date > feedEndDate) feedEndDate = row.end_date;
+    }
+  }
+
+  // Parse calendar_dates.txt for exceptions
+  if (gtfsFiles['calendar_dates.txt']) {
+    const parsed = Papa.parse(gtfsFiles['calendar_dates.txt'], { header: true, skipEmptyLines: true });
+    for (const row of parsed.data) {
+      if (!row.service_id) continue;
+      if (!calendarDatesMap.has(row.service_id)) calendarDatesMap.set(row.service_id, []);
+      calendarDatesMap.get(row.service_id).push({
+        date: row.date,
+        type: parseInt(row.exception_type) // 1=added, 2=removed
+      });
+    }
+  }
+
+  // Also check feed_info for date range
+  if (gtfsFiles['feed_info.txt']) {
+    const parsed = Papa.parse(gtfsFiles['feed_info.txt'], { header: true, skipEmptyLines: true });
+    if (parsed.data.length > 0) {
+      const fi = parsed.data[0];
+      if (fi.feed_start_date && fi.feed_end_date) {
+        feedStartDate = fi.feed_start_date;
+        feedEndDate = fi.feed_end_date;
+      }
+    }
+  }
+}
+
+let tripsPerService = new Map(); // service_id -> count
+
+async function countTripsPerService() {
+  tripsPerService.clear();
+  if (!gtfsFiles['trips.txt']) return;
+  const parsed = Papa.parse(gtfsFiles['trips.txt'], { header: true, skipEmptyLines: true });
+  for (const row of parsed.data) {
+    if (!row.service_id) continue;
+    tripsPerService.set(row.service_id, (tripsPerService.get(row.service_id) || 0) + 1);
+  }
+}
+
+// Convert YYYYMMDD string to Date
+function gtfsDate(s) {
+  return new Date(s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) + 'T12:00:00');
+}
+
+// Convert Date to YYYYMMDD string
+function toGtfsDateStr(d) {
+  return d.getFullYear().toString() +
+    String(d.getMonth() + 1).padStart(2, '0') +
+    String(d.getDate()).padStart(2, '0');
+}
+
+// Get service IDs active on a specific date
+function getServicesForDate(dateStr) {
+  const date = gtfsDate(dateStr);
+  const dow = date.getDay(); // 0=Sun, 1=Mon, ...
+  const ids = new Set();
+
+  // Check calendar.txt: service runs on this day-of-week and date is within range
+  for (const [id, info] of calendarMap) {
+    const inRange = dateStr >= info.start_date && dateStr <= info.end_date;
+    const runsOnDay = info.days.includes(dow);
+    if (inRange && runsOnDay) {
+      ids.add(id);
+    }
+  }
+
+  // Apply calendar_dates.txt exceptions
+  for (const [id, exceptions] of calendarDatesMap) {
+    for (const ex of exceptions) {
+      if (ex.date === dateStr) {
+        if (ex.type === 1) ids.add(id);    // added
+        if (ex.type === 2) ids.delete(id);  // removed
+      }
+    }
+  }
+
+  return ids;
+}
+
+function getTripsForDate(dateStr) {
+  const serviceIds = getServicesForDate(dateStr);
+  let total = 0;
+  for (const sid of serviceIds) {
+    total += tripsPerService.get(sid) || 0;
+  }
+  return total;
+}
+
+function setupDatePicker() {
+  let startStr = feedStartDate;
+  let endStr = feedEndDate;
+
+  // Fall back to calendar.txt date ranges if feed_info is missing
+  if (!startStr || !endStr) {
+    for (const info of calendarMap.values()) {
+      if (!startStr || info.start_date < startStr) startStr = info.start_date;
+      if (!endStr || info.end_date > endStr) endStr = info.end_date;
+    }
+  }
+
+  if (startStr && endStr) {
+    const start = startStr.slice(0, 4) + '-' + startStr.slice(4, 6) + '-' + startStr.slice(6, 8);
+    const end = endStr.slice(0, 4) + '-' + endStr.slice(4, 6) + '-' + endStr.slice(6, 8);
+    dateInput.min = start;
+    dateInput.max = end;
+    // Pick a date in the middle of the feed range — likely the most representative
+    const startD = new Date(start + 'T12:00:00');
+    const endD = new Date(end + 'T12:00:00');
+    const midD = new Date((startD.getTime() + endD.getTime()) / 2);
+    // Advance to next Wednesday (mid-week = most typical)
+    while (midD.getDay() !== 3) midD.setDate(midD.getDate() + 1);
+    // Clamp to range
+    if (midD > endD) midD.setTime(endD.getTime());
+    dateInput.value = midD.toISOString().slice(0, 10);
+  }
+  dateInput.disabled = false;
+}
+
+function populateServiceSelect() {
+  const dateStr = dateInput.value ? dateInput.value.replace(/-/g, '') : '';
+  serviceSelect.innerHTML = '';
+
+  if (calendarMap.size === 0) {
+    const opt = document.createElement('option');
+    opt.value = '__all__';
+    opt.textContent = 'All trips (no calendar)';
+    serviceSelect.appendChild(opt);
+  } else if (!dateStr) {
+    const opt = document.createElement('option');
+    opt.value = '__all__';
+    opt.textContent = 'Select a date first';
+    serviceSelect.appendChild(opt);
+  } else {
+    const activeServices = getServicesForDate(dateStr);
+    let tripCount = 0;
+    for (const sid of activeServices) {
+      tripCount += tripsPerService.get(sid) || 0;
+    }
+
+    const date = gtfsDate(dateStr);
+    const dayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][date.getDay()];
+
+    const opt = document.createElement('option');
+    opt.value = '__date__';
+    opt.textContent = `${dayName} — ${tripCount.toLocaleString()} trips (${activeServices.size} services)`;
+    serviceSelect.appendChild(opt);
+
+    // Also offer "all services" as an option
+    let totalTrips = 0;
+    for (const c of tripsPerService.values()) totalTrips += c;
+    const allOpt = document.createElement('option');
+    allOpt.value = '__all__';
+    allOpt.textContent = `All services (ignoring date) — ${totalTrips.toLocaleString()} trips`;
+    serviceSelect.appendChild(allOpt);
+  }
+  serviceSelect.disabled = false;
+}
+
+function getSelectedServiceIds() {
+  const val = serviceSelect.value;
+  if (val === '__all__') {
+    return new Set(calendarMap.keys());
+  } else if (val === '__date__') {
+    const dateStr = dateInput.value ? dateInput.value.replace(/-/g, '') : '';
+    if (!dateStr) return new Set(calendarMap.keys());
+    return getServicesForDate(dateStr);
+  } else {
+    return new Set([val]);
+  }
+}
+
+// ============================================================
+// PROCESS DATA (heavy lifting)
+// ============================================================
+loadBtn.addEventListener('click', processData);
+dateInput.addEventListener('change', () => {
+  populateServiceSelect();
+  if (state === STATE.READY || state === STATE.PAUSED) {
+    loadBtn.textContent = 'Reprocess';
+    setProgress(0, 'Date changed — click "Reprocess" to update.');
+  }
+});
+
+serviceSelect.addEventListener('change', () => {
+  if (state === STATE.READY || state === STATE.PAUSED) {
+    loadBtn.textContent = 'Reprocess';
+    setProgress(0, 'Service changed — click "Reprocess" to update.');
+  }
+});
+
+async function processData() {
+  if (state !== STATE.PARSED && state !== STATE.READY && state !== STATE.PAUSED) return;
+  // Stop any running animation
+  if (playing) pause();
+  state = STATE.PREPROCESSING;
+  loadBtn.disabled = true;
+
+  try {
+    // Parse trips (filtered by service)
+    setProgress(0, 'Parsing trips...');
+    await yieldFrame();
+    tripMap.clear();
+    const selectedServiceIds = getSelectedServiceIds();
+    const tripParsed = Papa.parse(gtfsFiles['trips.txt'], { header: true, skipEmptyLines: true });
+    const validTripIds = new Set();
+    for (const row of tripParsed.data) {
+      if (!row.trip_id) continue;
+      if (selectedServiceIds.size > 0 && !selectedServiceIds.has(row.service_id)) continue;
+      tripMap.set(row.trip_id, {
+        route_id: row.route_id,
+        shape_id: row.shape_id || null,
+        service_id: row.service_id
+      });
+      validTripIds.add(row.trip_id);
+    }
+    setProgress(10, `Filtered ${validTripIds.size} trips for ${selectedServiceIds.size} service(s)`);
+    await yieldFrame();
+
+    // Parse shapes
+    setProgress(15, 'Parsing shapes (this may take a moment)...');
+    await yieldFrame();
+    shapeMap.clear();
+    const neededShapes = new Set();
+    for (const t of tripMap.values()) {
+      if (t.shape_id) neededShapes.add(t.shape_id);
+    }
+
+    const shapePoints = new Map(); // shape_id -> array of {dist, lat, lon}
+    const shapesText = gtfsFiles['shapes.txt'];
+
+    // Use chunked parsing for large file
+    await new Promise((resolve, reject) => {
+      let rowCount = 0;
+      Papa.parse(shapesText, {
+        header: true,
+        skipEmptyLines: true,
+        chunk: (results) => {
+          for (const row of results.data) {
+            if (!row.shape_id || !neededShapes.has(row.shape_id)) continue;
+            if (!shapePoints.has(row.shape_id)) shapePoints.set(row.shape_id, []);
+            shapePoints.get(row.shape_id).push({
+              dist: parseFloat(row.shape_dist_traveled) || 0,
+              lat: parseFloat(row.shape_pt_lat),
+              lon: parseFloat(row.shape_pt_lon),
+              seq: parseInt(row.shape_pt_sequence) || 0
+            });
+          }
+          rowCount += results.data.length;
+          setProgress(15 + (rowCount / 550000) * 20, `Parsing shapes... ${rowCount} rows`);
+        },
+        complete: resolve,
+        error: reject,
+        chunkSize: 1024 * 256
+      });
+    });
+
+    // Convert to Float64Arrays sorted by sequence
+    for (const [shapeId, points] of shapePoints) {
+      points.sort((a, b) => a.seq - b.seq);
+      // If dist is all zeros, compute cumulative dist from lat/lon
+      const allZeroDist = points.every(p => p.dist === 0);
+      if (allZeroDist && points.length > 1) {
+        points[0].dist = 0;
+        for (let i = 1; i < points.length; i++) {
+          points[i].dist = points[i - 1].dist + haversine(
+            points[i - 1].lat, points[i - 1].lon, points[i].lat, points[i].lon
+          );
+        }
+      }
+      const arr = new Float64Array(points.length * 3);
+      for (let i = 0; i < points.length; i++) {
+        arr[i * 3] = points[i].dist;
+        arr[i * 3 + 1] = points[i].lat;
+        arr[i * 3 + 2] = points[i].lon;
+      }
+      shapeMap.set(shapeId, arr);
+    }
+    shapePoints.clear();
+    setProgress(40, `Parsed ${shapeMap.size} shapes`);
+    await yieldFrame();
+
+    // Parse stop_times (filtered by valid trips)
+    setProgress(42, 'Parsing stop times (largest file)...');
+    await yieldFrame();
+    const tripStopTimes = new Map(); // trip_id -> [{time, dist}, ...]
+    const stopTimesText = gtfsFiles['stop_times.txt'];
+
+    // Also parse stops for fallback positioning
+    let stopsMap = new Map(); // stop_id -> {lat, lon}
+    if (gtfsFiles['stops.txt']) {
+      const stopsParsed = Papa.parse(gtfsFiles['stops.txt'], { header: true, skipEmptyLines: true });
+      for (const row of stopsParsed.data) {
+        if (row.stop_id && row.stop_lat && row.stop_lon) {
+          stopsMap.set(row.stop_id, { lat: parseFloat(row.stop_lat), lon: parseFloat(row.stop_lon) });
+        }
+      }
+    }
+
+    await new Promise((resolve, reject) => {
+      let rowCount = 0;
+      Papa.parse(stopTimesText, {
+        header: true,
+        skipEmptyLines: true,
+        chunk: (results) => {
+          for (const row of results.data) {
+            if (!row.trip_id || !validTripIds.has(row.trip_id)) continue;
+            const time = parseTime(row.arrival_time || row.departure_time);
+            if (time < 0) continue;
+            if (!tripStopTimes.has(row.trip_id)) tripStopTimes.set(row.trip_id, []);
+            const dist = parseFloat(row.shape_dist_traveled);
+            const entry = { time, seq: parseInt(row.stop_sequence) || 0 };
+            if (!isNaN(dist)) {
+              entry.dist = dist;
+            } else if (row.stop_id && stopsMap.has(row.stop_id)) {
+              const s = stopsMap.get(row.stop_id);
+              entry.lat = s.lat;
+              entry.lon = s.lon;
+            }
+            tripStopTimes.get(row.trip_id).push(entry);
+          }
+          rowCount += results.data.length;
+          setProgress(42 + (rowCount / 1000000) * 40, `Parsing stop times... ${rowCount} rows`);
+        },
+        complete: resolve,
+        error: reject,
+        chunkSize: 1024 * 256
+      });
+    });
+    setProgress(85, `Building trip schedule...`);
+    await yieldFrame();
+
+    // Build tripSchedule
+    tripSchedule = [];
+    for (const [tripId, stops] of tripStopTimes) {
+      if (stops.length < 2) continue;
+      stops.sort((a, b) => a.seq - b.seq);
+      const trip = tripMap.get(tripId);
+      if (!trip) continue;
+      const route = routeMap.get(trip.route_id);
+      if (!route) continue;
+
+      const shape = trip.shape_id ? shapeMap.get(trip.shape_id) : null;
+
+      // Build stops array: need both time and dist for interpolation
+      // If stops have dist, use directly. If not but have lat/lon, map to shape dist.
+      const processedStops = [];
+      for (const s of stops) {
+        if (s.dist !== undefined) {
+          processedStops.push({ time: s.time, dist: s.dist });
+        } else if (s.lat !== undefined && shape) {
+          // Find nearest point on shape
+          const d = nearestDistOnShape(shape, s.lat, s.lon);
+          processedStops.push({ time: s.time, dist: d });
+        } else if (s.lat !== undefined) {
+          // No shape - store lat/lon directly
+          processedStops.push({ time: s.time, lat: s.lat, lon: s.lon });
+        }
+      }
+
+      if (processedStops.length < 2) continue;
+
+      // Check if we have dist-based or latlon-based stops
+      const hasDist = processedStops[0].dist !== undefined;
+
+      let stopsArr;
+      if (hasDist) {
+        stopsArr = new Float64Array(processedStops.length * 2);
+        for (let i = 0; i < processedStops.length; i++) {
+          stopsArr[i * 2] = processedStops[i].time;
+          stopsArr[i * 2 + 1] = processedStops[i].dist;
+        }
+      } else {
+        // lat/lon mode: store [time, lat, lon, ...]
+        stopsArr = new Float64Array(processedStops.length * 3);
+        for (let i = 0; i < processedStops.length; i++) {
+          stopsArr[i * 3] = processedStops[i].time;
+          stopsArr[i * 3 + 1] = processedStops[i].lat;
+          stopsArr[i * 3 + 2] = processedStops[i].lon;
+        }
+      }
+
+      tripSchedule.push({
+        trip_id: tripId,
+        route_type: route.route_type,
+        color: route.color,
+        size: route.size,
+        zorder: route.zorder,
+        start_time: stops[0].time,
+        end_time: stops[stops.length - 1].time,
+        stops: stopsArr,
+        hasDist,
+        shape_id: trip.shape_id,
+        numStops: processedStops.length
+      });
+    }
+
+    // Sort by start_time
+    tripSchedule.sort((a, b) => a.start_time - b.start_time);
+
+    setProgress(90, 'Computing map bounds...');
+    await yieldFrame();
+
+    // Compute bounding box from shapes
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    for (const arr of shapeMap.values()) {
+      for (let i = 0; i < arr.length; i += 3) {
+        const lat = arr[i + 1], lon = arr[i + 2];
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+      }
+    }
+
+    // If no shapes, use stops
+    if (minLat === Infinity) {
+      for (const s of stopsMap.values()) {
+        if (s.lat < minLat) minLat = s.lat;
+        if (s.lat > maxLat) maxLat = s.lat;
+        if (s.lon < minLon) minLon = s.lon;
+        if (s.lon > maxLon) maxLon = s.lon;
+      }
+    }
+
+    // Add padding (5%)
+    const latPad = (maxLat - minLat) * 0.05;
+    const lonPad = (maxLon - minLon) * 0.05;
+    minLat -= latPad; maxLat += latPad;
+    minLon -= lonPad; maxLon += lonPad;
+
+    // Store full bounds for reset
+    fullBounds = { minLat, maxLat, minLon, maxLon };
+    viewBounds = { ...fullBounds };
+
+    // Determine actual sim time range from data
+    if (tripSchedule.length > 0) {
+      simStartTime = tripSchedule[0].start_time;
+      simEndTime = tripSchedule[tripSchedule.length - 1].end_time;
+      // Round to nice boundaries
+      simStartTime = Math.floor(simStartTime / 1800) * 1800; // round down to 30 min
+      simEndTime = Math.ceil(simEndTime / 1800) * 1800;       // round up to 30 min
+    }
+
+    setupProjection(minLat, maxLat, minLon, maxLon);
+
+    setProgress(95, 'Rendering route shapes...');
+    await yieldFrame();
+
+    renderOffscreenShapes();
+
+    // Keep gtfsFiles for re-processing with different service
+    stopsMap = null;
+
+    setProgress(100, `Ready! ${tripSchedule.length} trips loaded.`);
+    tripCountEl.textContent = `Trips: ${tripSchedule.length}`;
+
+    state = STATE.READY;
+    simTime = simStartTime;
+    activeTrips = [];
+    nextTripIdx = 0;
+    exportBtn.disabled = false;
+    loadBtn.disabled = false;
+    loadBtn.textContent = 'Reprocess';
+    renderFrame(simTime);
+
+  } catch (err) {
+    alert('Error processing data: ' + err.message);
+    console.error(err);
+    state = STATE.PARSED;
+    loadBtn.disabled = false;
+    loadBtn.textContent = 'Process Data';
+  }
+}
+
+// ============================================================
+// PROJECTION
+// ============================================================
+function setupProjection(minLat, maxLat, minLon, maxLon) {
+  const cw = canvas.width;
+  const ch = canvas.height;
+  const centerLat = (minLat + maxLat) / 2;
+  const cosLat = Math.cos(centerLat * Math.PI / 180);
+
+  const geoWidth = (maxLon - minLon) * cosLat;
+  const geoHeight = maxLat - minLat;
+  const aspect = geoWidth / geoHeight;
+  const canvasAspect = cw / ch;
+
+  let scale;
+  if (aspect > canvasAspect) {
+    scale = (cw * 0.92) / geoWidth;
+  } else {
+    scale = (ch * 0.92) / geoHeight;
+  }
+
+  proj = {
+    minLat, maxLat, minLon, maxLon,
+    centerLat, cosLat,
+    scaleX: scale * cosLat,
+    scaleY: scale,
+    offsetX: (cw - geoWidth * scale) / 2,
+    offsetY: (ch - geoHeight * scale) / 2
+  };
+}
+
+function project(lat, lon) {
+  const x = (lon - proj.minLon) * proj.scaleX + proj.offsetX;
+  const y = (proj.maxLat - lat) * proj.scaleY + proj.offsetY;
+  return [x, y];
+}
+
+// ============================================================
+// OFFSCREEN SHAPES RENDERING
+// ============================================================
+function renderOffscreenShapes() {
+  offscreenCanvas = document.createElement('canvas');
+  offscreenCanvas.width = canvas.width;
+  offscreenCanvas.height = canvas.height;
+  offscreenCtx = offscreenCanvas.getContext('2d');
+
+  // Background
+  offscreenCtx.fillStyle = optBgColor.value;
+  offscreenCtx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Draw shapes as faint lines
+  const routeAlpha = parseFloat(optRouteOpacity.value) || 0.07;
+  offscreenCtx.strokeStyle = `rgba(255,255,255,${routeAlpha})`;
+  offscreenCtx.lineWidth = 1;
+
+  for (const arr of shapeMap.values()) {
+    if (arr.length < 6) continue;
+    offscreenCtx.beginPath();
+    const [x0, y0] = project(arr[1], arr[2]);
+    offscreenCtx.moveTo(x0, y0);
+    // Subsample for performance - every 3rd point
+    for (let i = 3; i < arr.length; i += 3) {
+      const [x, y] = project(arr[i + 1], arr[i + 2]);
+      offscreenCtx.lineTo(x, y);
+    }
+    offscreenCtx.stroke();
+  }
+}
+
+// ============================================================
+// VEHICLE POSITION INTERPOLATION
+// ============================================================
+function getVehiclePosition(trip, t) {
+  const stops = trip.stops;
+
+  if (trip.hasDist) {
+    // Binary search for bracketing stop times
+    const n = trip.numStops;
+    // Find i such that stops[i*2] <= t < stops[(i+1)*2]
+    let lo = 0, hi = n - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (stops[mid * 2] <= t) lo = mid;
+      else hi = mid;
+    }
+
+    const t0 = stops[lo * 2], t1 = stops[hi * 2];
+    const d0 = stops[lo * 2 + 1], d1 = stops[hi * 2 + 1];
+
+    let dist;
+    if (t1 === t0) {
+      dist = d0;
+    } else {
+      const frac = (t - t0) / (t1 - t0);
+      dist = d0 + (d1 - d0) * Math.max(0, Math.min(1, frac));
+    }
+
+    // Look up position on shape
+    const shape = shapeMap.get(trip.shape_id);
+    if (!shape) return null;
+    return distToLatLon(shape, dist);
+  } else {
+    // lat/lon mode - interpolate between stops directly
+    const n = trip.numStops;
+    let lo = 0, hi = n - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (stops[mid * 3] <= t) lo = mid;
+      else hi = mid;
+    }
+
+    const t0 = stops[lo * 3], t1 = stops[hi * 3];
+    const lat0 = stops[lo * 3 + 1], lon0 = stops[lo * 3 + 2];
+    const lat1 = stops[hi * 3 + 1], lon1 = stops[hi * 3 + 2];
+
+    if (t1 === t0) return { lat: lat0, lon: lon0 };
+    const frac = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+    return { lat: lat0 + (lat1 - lat0) * frac, lon: lon0 + (lon1 - lon0) * frac };
+  }
+}
+
+function distToLatLon(shape, dist) {
+  const n = shape.length / 3;
+  if (n < 1) return null;
+  if (dist <= shape[0]) return { lat: shape[1], lon: shape[2] };
+  if (dist >= shape[(n - 1) * 3]) return { lat: shape[(n - 1) * 3 + 1], lon: shape[(n - 1) * 3 + 2] };
+
+  // Binary search
+  let lo = 0, hi = n - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (shape[mid * 3] <= dist) lo = mid;
+    else hi = mid;
+  }
+
+  const d0 = shape[lo * 3], d1 = shape[hi * 3];
+  const frac = d1 === d0 ? 0 : (dist - d0) / (d1 - d0);
+  return {
+    lat: shape[lo * 3 + 1] + (shape[hi * 3 + 1] - shape[lo * 3 + 1]) * frac,
+    lon: shape[lo * 3 + 2] + (shape[hi * 3 + 2] - shape[lo * 3 + 2]) * frac
+  };
+}
+
+function nearestDistOnShape(shape, lat, lon) {
+  const n = shape.length / 3;
+  let bestDist = Infinity;
+  let bestShapeDist = 0;
+  for (let i = 0; i < n; i++) {
+    const dlat = shape[i * 3 + 1] - lat;
+    const dlon = shape[i * 3 + 2] - lon;
+    const d = dlat * dlat + dlon * dlon;
+    if (d < bestDist) {
+      bestDist = d;
+      bestShapeDist = shape[i * 3];
+    }
+  }
+  return bestShapeDist;
+}
+
+// ============================================================
+// RENDERING
+// ============================================================
+function renderFrame(t) {
+  const cw = canvas.width;
+  const ch = canvas.height;
+  const sizeMul = parseFloat(optDotSize.value) || 1;
+  const trailLen = parseInt(optTrailLen.value) || 0;
+  const trailW = parseFloat(optTrailWidth.value) || 1.5;
+  const taperMode = optTrailTaper.value;
+  const glowAmt = parseInt(optGlow.value) || 0;
+  const baseOpacity = parseFloat(optOpacity.value) || 0.9;
+
+  // If time jumped backwards (scrub/restart), clear trail history
+  if (t < lastSimTime - 60) trailHistory.clear();
+  lastSimTime = t;
+
+  // Background from offscreen
+  if (offscreenCanvas) {
+    ctx.drawImage(offscreenCanvas, 0, 0);
+  } else {
+    ctx.fillStyle = optBgColor.value;
+    ctx.fillRect(0, 0, cw, ch);
+  }
+
+  // Collect active vehicles with positions
+  const allVehicles = [];
+  const activeTripIds = new Set();
+
+  // Sliding window: add new trips entering
+  while (nextTripIdx < tripSchedule.length && tripSchedule[nextTripIdx].start_time <= t) {
+    activeTrips.push(tripSchedule[nextTripIdx]);
+    nextTripIdx++;
+  }
+
+  // Remove expired trips and compute positions
+  const stillActive = [];
+  for (const trip of activeTrips) {
+    if (trip.end_time < t) {
+      trailHistory.delete(trip.trip_id);
+      continue;
+    }
+    if (trip.start_time > t) { stillActive.push(trip); continue; }
+    stillActive.push(trip);
+
+    const pos = getVehiclePosition(trip, t);
+    if (!pos) continue;
+
+    const [x, y] = project(pos.lat, pos.lon);
+    // Skip if off screen
+    if (x < -20 || x > cw + 20 || y < -20 || y > ch + 20) continue;
+
+    // Fade in/out
+    const fadeIn = Math.min(1, (t - trip.start_time) / 30);
+    const fadeOut = Math.min(1, (trip.end_time - t) / 30);
+    const alpha = Math.min(fadeIn, fadeOut);
+
+    const veh = { x, y, color: trip.color, size: trip.size * sizeMul, alpha, zorder: trip.zorder, trip_id: trip.trip_id };
+    allVehicles.push(veh);
+    activeTripIds.add(trip.trip_id);
+
+    // Update trail history
+    if (trailLen > 0) {
+      if (!trailHistory.has(trip.trip_id)) trailHistory.set(trip.trip_id, []);
+      const hist = trailHistory.get(trip.trip_id);
+      hist.push({ x, y });
+      if (hist.length > trailLen) hist.shift();
+    }
+  }
+  activeTrips = stillActive;
+
+  // Clean up trail history for trips no longer active
+  if (trailLen > 0) {
+    for (const tid of trailHistory.keys()) {
+      if (!activeTripIds.has(tid)) trailHistory.delete(tid);
+    }
+  }
+
+  // Sort by zorder so trains render on top
+  allVehicles.sort((a, b) => a.zorder - b.zorder);
+
+  // Draw trails first (under dots)
+  if (trailLen > 0) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowBlur = 0;
+
+    for (const v of allVehicles) {
+      const hist = trailHistory.get(v.trip_id);
+      if (!hist || hist.length < 2) continue;
+
+      // Draw trail as a series of line segments with decreasing opacity and width
+      for (let i = 1; i < hist.length; i++) {
+        const frac = i / hist.length; // 0 = oldest, 1 = newest
+        let segWidth;
+        if (taperMode === 'none') {
+          segWidth = trailW;
+        } else if (taperMode === 'exponential') {
+          segWidth = trailW * frac * frac;
+        } else {
+          // linear taper (tadpole)
+          segWidth = trailW * frac;
+        }
+
+        const segAlpha = v.alpha * frac * 0.6;
+        ctx.strokeStyle = v.color;
+        ctx.globalAlpha = segAlpha;
+        ctx.lineWidth = Math.max(0.3, segWidth);
+        ctx.beginPath();
+        ctx.moveTo(hist[i - 1].x, hist[i - 1].y);
+        ctx.lineTo(hist[i].x, hist[i].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Draw vehicle dots
+  const useGlow = glowAmt > 0 && allVehicles.length < 4000;
+  const byColor = new Map();
+  for (const v of allVehicles) {
+    if (!byColor.has(v.color)) byColor.set(v.color, []);
+    byColor.get(v.color).push(v);
+  }
+
+  for (const [color, vehs] of byColor) {
+    if (useGlow) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = glowAmt;
+    } else {
+      ctx.shadowBlur = 0;
+    }
+    ctx.fillStyle = color;
+
+    for (const v of vehs) {
+      ctx.globalAlpha = v.alpha * baseOpacity;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+
+  // HUD
+  drawHUD(t, allVehicles.length);
+
+  vehicleCountEl.textContent = `Vehicles: ${allVehicles.length}`;
+}
+
+function drawHUD(t, vehicleCount) {
+  const cw = canvas.width;
+  const ch = canvas.height;
+
+  // Time display
+  const hours = Math.floor(t / 3600) % 24;
+  const minutes = Math.floor((t % 3600) / 60);
+  const timeStr = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+
+  ctx.font = `bold ${Math.round(cw / 30)}px monospace`;
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.textAlign = 'left';
+  ctx.fillText(timeStr, 20, ch - 20);
+
+  // Vehicle count
+  ctx.font = `${Math.round(cw / 55)}px monospace`;
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillText(`${vehicleCount} vehicles`, 20, ch - 50);
+
+  // Day progress bar
+  const prog = (t - simStartTime) / (simEndTime - simStartTime);
+  const barW = cw * 0.25;
+  const barH = 3;
+  const barX = cw - barW - 20;
+  const barY = ch - 25;
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = 'rgba(0,206,209,0.6)';
+  ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, prog)), barH);
+}
+
+function formatSimTime(t) {
+  const h = Math.floor(t / 3600) % 24;
+  const m = Math.floor((t % 3600) / 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+// ============================================================
+// ANIMATION PLAYBACK
+// ============================================================
+playBtn.addEventListener('click', togglePlay);
+restartBtn.addEventListener('click', restart);
+
+function togglePlay() {
+  if (state === STATE.EXPORTING) return;
+  if (state !== STATE.READY && state !== STATE.PLAYING && state !== STATE.PAUSED) return;
+
+  if (playing) {
+    pause();
+  } else {
+    play();
+  }
+}
+
+function play() {
+  if (tripSchedule.length === 0) return;
+  playing = true;
+  state = STATE.PLAYING;
+  playBtn.innerHTML = '&#9646;&#9646;';
+  lastTimestamp = performance.now();
+  if (simTime >= simEndTime) restart();
+  animLoop(lastTimestamp);
+}
+
+function pause() {
+  playing = false;
+  state = STATE.PAUSED;
+  playBtn.innerHTML = '&#9654;';
+  if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+}
+
+function restart() {
+  simTime = simStartTime;
+  activeTrips = [];
+  nextTripIdx = 0;
+  if (state === STATE.READY || state === STATE.PLAYING || state === STATE.PAUSED) {
+    renderFrame(simTime);
+    updatePlaybackUI();
+  }
+}
+
+function animLoop(timestamp) {
+  if (!playing) return;
+
+  const dt = (timestamp - lastTimestamp) / 1000; // real seconds elapsed
+  lastTimestamp = timestamp;
+
+  // Speed: compress full sim duration into video duration
+  const videoDuration = parseFloat(durationInput.value) || 150;
+  const simDuration = simEndTime - simStartTime;
+  const speedMultiplier = simDuration / videoDuration;
+
+  simTime += dt * speedMultiplier;
+
+  if (simTime >= simEndTime) {
+    simTime = simEndTime;
+    renderFrame(simTime);
+    updatePlaybackUI();
+    pause();
+    return;
+  }
+
+  renderFrame(simTime);
+  updatePlaybackUI();
+
+  animFrameId = requestAnimationFrame(animLoop);
+}
+
+function updatePlaybackUI() {
+  const prog = (simTime - simStartTime) / (simEndTime - simStartTime);
+  timelineFill.style.width = `${Math.max(0, Math.min(100, prog * 100))}%`;
+  simTimeDisplay.textContent = `Sim: ${formatSimTime(simTime)}`;
+  timeDisplay.textContent = formatSimTime(simTime);
+}
+
+// Timeline scrubbing
+timeline.addEventListener('click', (e) => {
+  if (state !== STATE.READY && state !== STATE.PLAYING && state !== STATE.PAUSED) return;
+  const rect = timeline.getBoundingClientRect();
+  const frac = (e.clientX - rect.left) / rect.width;
+  simTime = simStartTime + frac * (simEndTime - simStartTime);
+  // Reset sliding window
+  activeTrips = [];
+  nextTripIdx = 0;
+  renderFrame(simTime);
+  updatePlaybackUI();
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    const step = (simEndTime - simStartTime) / 100;
+    simTime = Math.min(simEndTime, simTime + step);
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime); updatePlaybackUI();
+  }
+  if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    const step = (simEndTime - simStartTime) / 100;
+    simTime = Math.max(simStartTime, simTime - step);
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime); updatePlaybackUI();
+  }
+  if (e.code === 'Escape' && cropMode) {
+    exitCropMode();
+  }
+});
+
+// ============================================================
+// VIEW: ZOOM, PAN, CROP
+// ============================================================
+function applyView(newBounds) {
+  viewBounds = { ...newBounds };
+  setupProjection(viewBounds.minLat, viewBounds.maxLat, viewBounds.minLon, viewBounds.maxLon);
+  renderOffscreenShapes();
+  activeTrips = [];
+  nextTripIdx = 0;
+  renderFrame(simTime);
+  updatePlaybackUI();
+}
+
+function resetView() {
+  applyView(fullBounds);
+}
+
+// Unproject: canvas coords -> lat/lon
+function unproject(x, y) {
+  const lon = (x - proj.offsetX) / proj.scaleX + proj.minLon;
+  const lat = proj.maxLat - (y - proj.offsetY) / proj.scaleY;
+  return { lat, lon };
+}
+
+// Crop mode
+cropBtn.addEventListener('click', () => {
+  if (cropMode) { exitCropMode(); return; }
+  cropMode = true;
+  cropStart = null;
+  cropRect = null;
+  canvasContainer.classList.add('cropping');
+  cropBtn.textContent = 'Cancel Crop';
+  viewHint.textContent = 'Click and drag on the canvas to select the area you want to keep';
+});
+
+function exitCropMode() {
+  cropMode = false;
+  cropStart = null;
+  cropRect = null;
+  canvasContainer.classList.remove('cropping');
+  cropBtn.textContent = 'Crop View';
+  viewHint.textContent = 'Scroll to zoom, drag to pan, or click Crop View to select an area';
+  // Redraw to remove crop overlay
+  activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+  renderFrame(simTime);
+}
+
+resetViewBtn.addEventListener('click', resetView);
+
+// Canvas mouse events
+canvas.addEventListener('mousedown', (e) => {
+  if (state < STATE.READY) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleFactorX = canvas.width / rect.width;
+  const scaleFactorY = canvas.height / rect.height;
+  const cx = (e.clientX - rect.left) * scaleFactorX;
+  const cy = (e.clientY - rect.top) * scaleFactorY;
+
+  if (cropMode) {
+    cropStart = { x: cx, y: cy };
+    cropRect = null;
+  } else {
+    // Start panning
+    isPanning = true;
+    panStart = { x: e.clientX, y: e.clientY, ...viewBounds };
+    canvasContainer.classList.add('panning');
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (state < STATE.READY) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleFactorX = canvas.width / rect.width;
+  const scaleFactorY = canvas.height / rect.height;
+  const cx = (e.clientX - rect.left) * scaleFactorX;
+  const cy = (e.clientY - rect.top) * scaleFactorY;
+
+  if (cropMode && cropStart) {
+    cropRect = {
+      x: Math.min(cropStart.x, cx),
+      y: Math.min(cropStart.y, cy),
+      w: Math.abs(cx - cropStart.x),
+      h: Math.abs(cy - cropStart.y)
+    };
+    // Redraw with crop overlay
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime);
+    // Draw crop rectangle
+    ctx.strokeStyle = 'rgba(0,206,209,0.8)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+    ctx.setLineDash([]);
+    // Dim area outside crop
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, canvas.width, cropRect.y); // top
+    ctx.fillRect(0, cropRect.y + cropRect.h, canvas.width, canvas.height - cropRect.y - cropRect.h); // bottom
+    ctx.fillRect(0, cropRect.y, cropRect.x, cropRect.h); // left
+    ctx.fillRect(cropRect.x + cropRect.w, cropRect.y, canvas.width - cropRect.x - cropRect.w, cropRect.h); // right
+  } else if (isPanning && panStart) {
+    const dx = (e.clientX - panStart.x) * scaleFactorX;
+    const dy = (e.clientY - panStart.y) * scaleFactorY;
+    // Convert pixel movement to geo movement
+    const dLon = -dx / proj.scaleX;
+    const dLat = dy / proj.scaleY;
+    const newBounds = {
+      minLat: panStart.minLat + dLat,
+      maxLat: panStart.maxLat + dLat,
+      minLon: panStart.minLon + dLon,
+      maxLon: panStart.maxLon + dLon
+    };
+    viewBounds = newBounds;
+    setupProjection(viewBounds.minLat, viewBounds.maxLat, viewBounds.minLon, viewBounds.maxLon);
+    renderOffscreenShapes();
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime);
+  }
+});
+
+canvas.addEventListener('mouseup', (e) => {
+  if (cropMode && cropStart && cropRect && cropRect.w > 10 && cropRect.h > 10) {
+    // Convert crop rectangle to geo bounds
+    const topLeft = unproject(cropRect.x, cropRect.y);
+    const bottomRight = unproject(cropRect.x + cropRect.w, cropRect.y + cropRect.h);
+    const newBounds = {
+      minLat: bottomRight.lat,
+      maxLat: topLeft.lat,
+      minLon: topLeft.lon,
+      maxLon: bottomRight.lon
+    };
+    exitCropMode();
+    applyView(newBounds);
+  } else if (cropMode) {
+    cropStart = null;
+    cropRect = null;
+  }
+
+  if (isPanning) {
+    isPanning = false;
+    canvasContainer.classList.remove('panning');
+    panStart = null;
+  }
+});
+
+canvas.addEventListener('mouseleave', () => {
+  if (isPanning) {
+    isPanning = false;
+    canvasContainer.classList.remove('panning');
+    panStart = null;
+  }
+});
+
+// Scroll wheel zoom
+canvas.addEventListener('wheel', (e) => {
+  if (state < STATE.READY) return;
+  e.preventDefault();
+
+  const rect = canvas.getBoundingClientRect();
+  const scaleFactorX = canvas.width / rect.width;
+  const scaleFactorY = canvas.height / rect.height;
+  const cx = (e.clientX - rect.left) * scaleFactorX;
+  const cy = (e.clientY - rect.top) * scaleFactorY;
+
+  // Get the geo location under the cursor
+  const pivot = unproject(cx, cy);
+
+  // Zoom factor
+  const zoomFactor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+
+  const latRange = viewBounds.maxLat - viewBounds.minLat;
+  const lonRange = viewBounds.maxLon - viewBounds.minLon;
+  const newLatRange = latRange * zoomFactor;
+  const newLonRange = lonRange * zoomFactor;
+
+  // Fraction of cursor position within the view
+  const fracX = (pivot.lon - viewBounds.minLon) / lonRange;
+  const fracY = (viewBounds.maxLat - pivot.lat) / latRange;
+
+  const newBounds = {
+    minLon: pivot.lon - fracX * newLonRange,
+    maxLon: pivot.lon + (1 - fracX) * newLonRange,
+    maxLat: pivot.lat + fracY * newLatRange,
+    minLat: pivot.lat - (1 - fracY) * newLatRange
+  };
+
+  applyView(newBounds);
+}, { passive: false });
+
+// ============================================================
+// VIDEO EXPORT
+// ============================================================
+exportBtn.addEventListener('click', startExport);
+cancelExportBtn.addEventListener('click', () => { exportCancelled = true; });
+
+async function startExport() {
+  if (state !== STATE.READY && state !== STATE.PAUSED) return;
+
+  // Check MediaRecorder support
+  if (typeof MediaRecorder === 'undefined') {
+    alert('Video export requires a browser with MediaRecorder support (Chrome or Firefox).');
+    return;
+  }
+
+  // Set canvas resolution
+  const res = resSelect.value.split('x');
+  const newW = parseInt(res[0]);
+  const newH = parseInt(res[1]);
+  if (canvas.width !== newW || canvas.height !== newH) {
+    canvas.width = newW;
+    canvas.height = newH;
+    setupProjection(proj.minLat, proj.maxLat, proj.minLon, proj.maxLon);
+    renderOffscreenShapes();
+  }
+
+  const fps = parseInt(fpsInput.value) || 30;
+  const duration = parseFloat(durationInput.value) || 150;
+  totalExportFrames = Math.ceil(fps * duration);
+  const simDuration = simEndTime - simStartTime;
+  const simSecondsPerFrame = simDuration / totalExportFrames;
+
+  state = STATE.EXPORTING;
+  exportCancelled = false;
+  exportBtn.disabled = true;
+  cancelExportBtn.disabled = false;
+  playBtn.disabled = true;
+  recordedChunks = [];
+
+  // Try VP9 first, then VP8, then default
+  let mimeType = 'video/webm;codecs=vp9';
+  if (!MediaRecorder.isTypeSupported(mimeType)) {
+    mimeType = 'video/webm;codecs=vp8';
+    if (!MediaRecorder.isTypeSupported(mimeType)) {
+      mimeType = 'video/webm';
+    }
+  }
+
+  const stream = canvas.captureStream(0);
+  mediaRecorder = new MediaRecorder(stream, {
+    mimeType,
+    videoBitsPerSecond: 8_000_000
+  });
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = () => {
+    if (!exportCancelled && recordedChunks.length > 0) {
+      const blob = new Blob(recordedChunks, { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gtfs-animation-${new Date().toISOString().slice(0, 10)}.webm`;
+      a.click();
+      URL.revokeObjectURL(url);
+      exportStatus.textContent = 'Export complete! File downloaded.';
+    } else if (exportCancelled) {
+      exportStatus.textContent = 'Export cancelled.';
+    }
+    finishExport();
+  };
+
+  mediaRecorder.start();
+
+  // Frame-by-frame export
+  currentExportFrame = 0;
+  activeTrips = [];
+  nextTripIdx = 0;
+
+  exportStatus.textContent = 'Exporting...';
+
+  const renderExportFrame = () => {
+    if (exportCancelled || currentExportFrame >= totalExportFrames) {
+      mediaRecorder.stop();
+      return;
+    }
+
+    simTime = simStartTime + currentExportFrame * simSecondsPerFrame;
+    renderFrame(simTime);
+
+    // Request the stream to capture this frame
+    const track = stream.getVideoTracks()[0];
+    if (track && typeof track.requestFrame === 'function') {
+      track.requestFrame();
+    }
+
+    currentExportFrame++;
+    const pct = (currentExportFrame / totalExportFrames * 100).toFixed(1);
+    exportStatus.textContent = `Exporting... ${pct}% (${currentExportFrame}/${totalExportFrames} frames)`;
+    setProgress(currentExportFrame / totalExportFrames * 100, `Exporting frame ${currentExportFrame}/${totalExportFrames}`);
+    updatePlaybackUI();
+
+    // Yield to browser - use setTimeout for consistent frame timing
+    setTimeout(renderExportFrame, 0);
+  };
+
+  // Small delay to let MediaRecorder initialize
+  setTimeout(renderExportFrame, 100);
+}
+
+function finishExport() {
+  state = STATE.READY;
+  exportBtn.disabled = false;
+  cancelExportBtn.disabled = true;
+  playBtn.disabled = false;
+  recordedChunks = [];
+  mediaRecorder = null;
+}
+
+// ============================================================
+// UTILITIES
+// ============================================================
+function setProgress(pct, text) {
+  progressFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  if (text !== undefined) progressText.textContent = text;
+}
+
+function yieldFrame() {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ============================================================
+// INIT
+// ============================================================
+// Draw initial blank canvas
+ctx.fillStyle = '#1a1a2e';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.font = '16px monospace';
+ctx.fillStyle = 'rgba(255,255,255,0.3)';
+ctx.textAlign = 'center';
+ctx.fillText('Load a GTFS zip file to begin', canvas.width / 2, canvas.height / 2);
+
+setProgress(0, '');
+</script>
+</body>
+</html>
