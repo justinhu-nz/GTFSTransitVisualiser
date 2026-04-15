@@ -85,6 +85,17 @@ button.primary:disabled { background: var(--surface2); color: var(--text-dim); b
 .file-drop input { display: none; }
 .file-drop p { color: var(--text-dim); font-size: 14px; }
 .file-drop .hint { font-size: 12px; margin-top: 6px; }
+.file-drop-actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.file-drop-actions button {
+  position: relative;
+  z-index: 1;
+}
 #canvas-container {
   position: relative;
   margin-bottom: 12px;
@@ -253,6 +264,9 @@ canvas { display: block; }
   <input type="file" id="fileInput" accept=".zip">
   <p>Drop a GTFS .zip file here or click to browse</p>
   <p class="hint">Expects a standard GTFS zip containing routes.txt, trips.txt, stop_times.txt, shapes.txt, etc.</p>
+  <div class="file-drop-actions">
+    <button type="button" id="demoBtn">Try Auckland demo</button>
+  </div>
 </div>
 
 <div class="progress-container" id="progressContainer">
@@ -408,9 +422,12 @@ let exportCancelled = false;
 let totalExportFrames = 0;
 let currentExportFrame = 0;
 
+const AUCKLAND_DEMO_URL = 'https://raw.githubusercontent.com/justinhu-nz/GTFS-frequencyMapper/refs/heads/main/auckland%20gtfs%20(2).zip';
+
 // DOM elements
 const fileDrop = document.getElementById('fileDrop');
 const fileInput = document.getElementById('fileInput');
+const demoBtn = document.getElementById('demoBtn');
 const progressFill = document.getElementById('progressFill');
 const progressText = document.getElementById('progressText');
 const serviceSelect = document.getElementById('serviceSelect');
@@ -512,6 +529,10 @@ const MODE_ZORDER = { 2: 3, 4: 2, 3: 1, 0: 1, 1: 1, 5: 1, 6: 1, 7: 1 };
 // FILE LOADING
 // ============================================================
 fileDrop.addEventListener('click', () => fileInput.click());
+demoBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  loadAucklandDemo();
+});
 fileDrop.addEventListener('dragover', e => { e.preventDefault(); fileDrop.classList.add('drag-over'); });
 fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('drag-over'));
 fileDrop.addEventListener('drop', e => {
@@ -521,11 +542,60 @@ fileDrop.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
 
+async function loadAucklandDemo() {
+  if (state === STATE.LOADING || state === STATE.PREPROCESSING || state === STATE.EXPORTING) return;
+
+  setProgress(0, 'Downloading Auckland demo GTFS...');
+  demoBtn.disabled = true;
+
+  try {
+    const response = await fetch(AUCKLAND_DEMO_URL, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const contentLength = parseInt(response.headers.get('content-length') || '0', 10);
+    let blob;
+
+    if (response.body && contentLength > 0) {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let received = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          received += value.length;
+          setProgress(Math.min(25, (received / contentLength) * 25), `Downloading Auckland demo GTFS... ${Math.round(received / 1024 / 1024)} / ${Math.round(contentLength / 1024 / 1024)} MB`);
+        }
+      }
+
+      blob = new Blob(chunks, { type: 'application/zip' });
+    } else {
+      blob = await response.blob();
+      setProgress(25, 'Downloading Auckland demo GTFS...');
+    }
+
+    const file = new File([blob], 'auckland-demo.zip', { type: 'application/zip' });
+    await handleFile(file);
+  } catch (err) {
+    console.error(err);
+    alert('Could not load the Auckland demo: ' + err.message);
+    state = STATE.IDLE;
+    setProgress(0, '');
+  } finally {
+    demoBtn.disabled = false;
+  }
+}
+
 async function handleFile(file) {
   if (!file.name.endsWith('.zip')) {
     alert('Please select a .zip file');
     return;
   }
+  if (playing) pause();
   state = STATE.LOADING;
   setProgress(0, 'Loading zip file...');
 
