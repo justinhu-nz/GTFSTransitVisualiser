@@ -223,7 +223,7 @@ canvas { display: block; }
   min-width: 80px;
 }
 .options-grid .opt-value {
-  min-width: 28px;
+  min-width: 74px;
   text-align: right;
   font-size: 11px;
   color: var(--text);
@@ -296,12 +296,12 @@ canvas { display: block; }
       <input type="range" id="optDotSize" min="0.5" max="4" step="0.1" value="1">
       <span class="opt-value" id="optDotSizeVal">1.0x</span>
     </label>
-    <label>Trail Length
-      <input type="range" id="optTrailLen" min="0" max="30" step="1" value="8">
-      <span class="opt-value" id="optTrailLenVal">8</span>
+    <label title="How long vehicle paths remain visible on screen. The equivalent timetable time is derived from the animation speed.">Visual Memory
+      <input type="range" id="optTrailLen" min="0" max="4" step="0.25" value="1.25">
+      <span class="opt-value" id="optTrailLenVal">1.25s</span>
     </label>
     <label>Trail Width
-      <input type="range" id="optTrailWidth" min="0.5" max="4" step="0.1" value="1.5">
+      <input type="range" id="optTrailWidth" min="0.5" max="12" step="0.25" value="1.5">
       <span class="opt-value" id="optTrailWidthVal">1.5</span>
     </label>
     <label>Trail Taper
@@ -320,6 +320,7 @@ canvas { display: block; }
       <span class="opt-value" id="optOpacityVal">0.9</span>
     </label>
     <label>Route Lines
+      <input type="checkbox" id="optRouteLinesEnabled" checked>
       <input type="range" id="optRouteOpacity" min="0" max="0.3" step="0.01" value="0.07">
       <span class="opt-value" id="optRouteOpacityVal">0.07</span>
     </label>
@@ -459,6 +460,7 @@ const optTrailWidth = document.getElementById('optTrailWidth');
 const optTrailTaper = document.getElementById('optTrailTaper');
 const optGlow = document.getElementById('optGlow');
 const optOpacity = document.getElementById('optOpacity');
+const optRouteLinesEnabled = document.getElementById('optRouteLinesEnabled');
 const optRouteOpacity = document.getElementById('optRouteOpacity');
 const optBgColor = document.getElementById('optBgColor');
 const optionsToggle = document.getElementById('optionsToggle');
@@ -483,11 +485,22 @@ function setupOpt(slider, display, suffix = '') {
   slider.addEventListener('input', update);
 }
 setupOpt(optDotSize, document.getElementById('optDotSizeVal'), 'x');
-setupOpt(optTrailLen, document.getElementById('optTrailLenVal'));
 setupOpt(optTrailWidth, document.getElementById('optTrailWidthVal'));
 setupOpt(optGlow, document.getElementById('optGlowVal'));
 setupOpt(optOpacity, document.getElementById('optOpacityVal'));
-setupOpt(optRouteOpacity, document.getElementById('optRouteOpacityVal'));
+
+function updateRouteLines() {
+  optRouteOpacity.disabled = !optRouteLinesEnabled.checked;
+  document.getElementById('optRouteOpacityVal').textContent =
+    optRouteLinesEnabled.checked ? optRouteOpacity.value : 'Off';
+  if (state >= STATE.READY) {
+    renderOffscreenShapes();
+    activeTrips = []; nextTripIdx = 0; trailHistory.clear();
+    renderFrame(simTime);
+  }
+}
+optRouteLinesEnabled.addEventListener('change', updateRouteLines);
+optRouteOpacity.addEventListener('input', updateRouteLines);
 
 optBgColor.addEventListener('input', () => {
   if (state >= STATE.READY) {
@@ -504,9 +517,50 @@ optTrailTaper.addEventListener('change', () => {
   }
 });
 
-// Trail history: trip_id -> [{x, y, color, size, alpha, zorder}, ...]
+// Trail history is measured in simulated time, not rendered frames. This makes
+// the visual result independent of FPS and lets frequent service naturally
+// resolve into a continuously refreshed line.
+// trip_id -> {points: [{x, y, t}], color, zorder}
 let trailHistory = new Map();
 let lastSimTime = -1;  // track direction of time for trail invalidation
+
+function getTrailHalfLifeSeconds() {
+  const screenSeconds = parseFloat(optTrailLen.value) || 0;
+  const videoDuration = Math.max(1, parseFloat(durationInput.value) || 150);
+  const simDuration = Math.max(0, simEndTime - simStartTime);
+  return screenSeconds * simDuration / videoDuration;
+}
+
+function updateVisualMemoryDisplay() {
+  const display = document.getElementById('optTrailLenVal');
+  const screenSeconds = parseFloat(optTrailLen.value) || 0;
+  if (screenSeconds === 0) {
+    display.textContent = 'Off';
+    return;
+  }
+  if (state >= STATE.READY && simEndTime > simStartTime) {
+    const minutes = getTrailHalfLifeSeconds() / 60;
+    const rounded = minutes < 10 ? minutes.toFixed(1) : Math.round(minutes);
+    display.textContent = `${screenSeconds}s ≈ ${rounded}m`;
+  } else {
+    display.textContent = `${screenSeconds}s`;
+  }
+}
+
+function refreshVisualMemory() {
+  updateVisualMemoryDisplay();
+  trailHistory.clear();
+  lastSimTime = -1;
+  if (state >= STATE.READY) {
+    activeTrips = [];
+    nextTripIdx = 0;
+    renderFrame(simTime);
+  }
+}
+
+optTrailLen.addEventListener('input', refreshVisualMemory);
+durationInput.addEventListener('input', refreshVisualMemory);
+updateVisualMemoryDisplay();
 
 // ============================================================
 // COLOR MAP
@@ -1185,6 +1239,7 @@ async function processData() {
     tripCountEl.textContent = `Trips: ${tripSchedule.length}`;
 
     state = STATE.READY;
+    updateVisualMemoryDisplay();
     simTime = simStartTime;
     activeTrips = [];
     nextTripIdx = 0;
@@ -1252,8 +1307,10 @@ function renderOffscreenShapes() {
   offscreenCtx.fillStyle = optBgColor.value;
   offscreenCtx.fillRect(0, 0, canvas.width, canvas.height);
 
+  if (!optRouteLinesEnabled.checked) return;
+
   // Draw shapes as faint lines
-  const routeAlpha = parseFloat(optRouteOpacity.value) || 0.07;
+  const routeAlpha = parseFloat(optRouteOpacity.value);
   offscreenCtx.strokeStyle = `rgba(255,255,255,${routeAlpha})`;
   offscreenCtx.lineWidth = 1;
 
@@ -1368,7 +1425,10 @@ function renderFrame(t) {
   const cw = canvas.width;
   const ch = canvas.height;
   const sizeMul = parseFloat(optDotSize.value) || 1;
-  const trailLen = parseInt(optTrailLen.value) || 0;
+  const trailHalfLife = getTrailHalfLifeSeconds();
+  // Five half-lives retains just 3.125% of the original mark. This is a
+  // continuous decay cutoff for performance, not a service-frequency rule.
+  const trailMaxAge = trailHalfLife * 5;
   const trailW = parseFloat(optTrailWidth.value) || 1.5;
   const taperMode = optTrailTaper.value;
   const glowAmt = parseInt(optGlow.value) || 0;
@@ -1388,7 +1448,6 @@ function renderFrame(t) {
 
   // Collect active vehicles with positions
   const allVehicles = [];
-  const activeTripIds = new Set();
 
   // Sliding window: add new trips entering
   while (nextTripIdx < tripSchedule.length && tripSchedule[nextTripIdx].start_time <= t) {
@@ -1400,7 +1459,6 @@ function renderFrame(t) {
   const stillActive = [];
   for (const trip of activeTrips) {
     if (trip.end_time < t) {
-      trailHistory.delete(trip.trip_id);
       continue;
     }
     if (trip.start_time > t) { stillActive.push(trip); continue; }
@@ -1420,60 +1478,87 @@ function renderFrame(t) {
 
     const veh = { x, y, color: trip.color, size: trip.size * sizeMul, alpha, zorder: trip.zorder, trip_id: trip.trip_id };
     allVehicles.push(veh);
-    activeTripIds.add(trip.trip_id);
 
     // Update trail history
-    if (trailLen > 0) {
-      if (!trailHistory.has(trip.trip_id)) trailHistory.set(trip.trip_id, []);
+    if (trailHalfLife > 0) {
+      if (!trailHistory.has(trip.trip_id)) {
+        trailHistory.set(trip.trip_id, { points: [], color: trip.color, zorder: trip.zorder });
+      }
       const hist = trailHistory.get(trip.trip_id);
-      hist.push({ x, y });
-      if (hist.length > trailLen) hist.shift();
+      const points = hist.points;
+      // Avoid adding duplicate samples when a paused frame is simply redrawn.
+      if (points.length === 0 || t > points[points.length - 1].t) {
+        points.push({ x, y, t });
+      }
+      while (points.length && points[0].t < t - trailMaxAge) points.shift();
     }
   }
   activeTrips = stillActive;
 
-  // Clean up trail history for trips no longer active
-  if (trailLen > 0) {
-    for (const tid of trailHistory.keys()) {
-      if (!activeTripIds.has(tid)) trailHistory.delete(tid);
+  // Completed vehicles leave an afterglow. Remove it only after its light has
+  // decayed, so repeated trips can visually merge into a stable corridor.
+  if (trailHalfLife > 0) {
+    for (const [tid, hist] of trailHistory) {
+      while (hist.points.length && hist.points[0].t < t - trailMaxAge) hist.points.shift();
+      if (hist.points.length === 0) trailHistory.delete(tid);
     }
+  } else {
+    trailHistory.clear();
   }
 
   // Sort by zorder so trains render on top
   allVehicles.sort((a, b) => a.zorder - b.zorder);
 
   // Draw trails first (under dots)
-  if (trailLen > 0) {
+  if (trailHalfLife > 0) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.shadowBlur = 0;
 
-    for (const v of allVehicles) {
-      const hist = trailHistory.get(v.trip_id);
-      if (!hist || hist.length < 2) continue;
+    // Quantize decay into a few visual bands so thousands of trail segments can
+    // be batched into tens of canvas strokes rather than one stroke per segment.
+    const decayBands = 16;
+    const batches = new Map();
+    for (const hist of trailHistory.values()) {
+      const points = hist.points;
+      if (points.length < 2) continue;
 
-      // Draw trail as a series of line segments with decreasing opacity and width
-      for (let i = 1; i < hist.length; i++) {
-        const frac = i / hist.length; // 0 = oldest, 1 = newest
-        let segWidth;
-        if (taperMode === 'none') {
-          segWidth = trailW;
-        } else if (taperMode === 'exponential') {
-          segWidth = trailW * frac * frac;
-        } else {
-          // linear taper (tadpole)
-          segWidth = trailW * frac;
+      // Exponential phosphor decay: each half-life halves a mark's opacity.
+      // Service frequency therefore determines whether successive marks overlap.
+      for (let i = 1; i < points.length; i++) {
+        const age = Math.max(0, t - points[i].t);
+        const band = Math.min(decayBands - 1, Math.floor(age / trailMaxAge * decayBands));
+        const key = `${hist.zorder}|${hist.color}|${band}`;
+        let batch = batches.get(key);
+        if (!batch) {
+          batch = { path: new Path2D(), color: hist.color, zorder: hist.zorder, band };
+          batches.set(key, batch);
         }
-
-        const segAlpha = v.alpha * frac * 0.6;
-        ctx.strokeStyle = v.color;
-        ctx.globalAlpha = segAlpha;
-        ctx.lineWidth = Math.max(0.3, segWidth);
-        ctx.beginPath();
-        ctx.moveTo(hist[i - 1].x, hist[i - 1].y);
-        ctx.lineTo(hist[i].x, hist[i].y);
-        ctx.stroke();
+        batch.path.moveTo(points[i - 1].x, points[i - 1].y);
+        batch.path.lineTo(points[i].x, points[i].y);
       }
+    }
+
+    const orderedBatches = Array.from(batches.values()).sort((a, b) => {
+      if (a.zorder !== b.zorder) return a.zorder - b.zorder;
+      return b.band - a.band; // older light first, freshest light on top
+    });
+    for (const batch of orderedBatches) {
+      const age = (batch.band + 0.5) / decayBands * trailMaxAge;
+      const freshness = Math.max(0, 1 - age / trailMaxAge);
+      let segWidth;
+      if (taperMode === 'none') {
+        segWidth = trailW;
+      } else if (taperMode === 'exponential') {
+        segWidth = trailW * freshness * freshness;
+      } else {
+        segWidth = trailW * freshness;
+      }
+      const decay = Math.pow(2, -age / trailHalfLife);
+      ctx.strokeStyle = batch.color;
+      ctx.globalAlpha = decay * baseOpacity * 0.65;
+      ctx.lineWidth = Math.max(0.3, segWidth);
+      ctx.stroke(batch.path);
     }
   }
 
@@ -1586,6 +1671,8 @@ function restart() {
   simTime = simStartTime;
   activeTrips = [];
   nextTripIdx = 0;
+  trailHistory.clear();
+  lastSimTime = -1;
   if (state === STATE.READY || state === STATE.PLAYING || state === STATE.PAUSED) {
     renderFrame(simTime);
     updatePlaybackUI();
@@ -1635,6 +1722,8 @@ timeline.addEventListener('click', (e) => {
   // Reset sliding window
   activeTrips = [];
   nextTripIdx = 0;
+  trailHistory.clear();
+  lastSimTime = -1;
   renderFrame(simTime);
   updatePlaybackUI();
 });
@@ -1930,6 +2019,8 @@ async function startExport() {
   currentExportFrame = 0;
   activeTrips = [];
   nextTripIdx = 0;
+  trailHistory.clear();
+  lastSimTime = -1;
 
   exportStatus.textContent = 'Exporting...';
 
